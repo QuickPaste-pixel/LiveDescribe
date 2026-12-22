@@ -1,0 +1,71 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Test on a simulated iPhone
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name == "iPhone 17")][0].udid')
+          xcodebuild test -project LiveDescribe.xcodeproj -scheme LiveDescribe \
+            -destination "id=$UDID" CODE_SIGNING_ALLOWED=NO
+
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build the unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild build -project LiveDescribe.xcodeproj -scheme LiveDescribe \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/LiveDescribe.app Payload/
+          zip -qry LiveDescribe.ipa Payload
+          lipo -info Payload/LiveDescribe.app/LiveDescribe
+          plutil -p Payload/LiveDescribe.app/Info.plist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveDescribe
+          path: LiveDescribe.ipa
+          if-no-files-found: error
+
+  release:
+    needs: [test, ipa]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: LiveDescribe
+      - name: Publish the app file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" LiveDescribe.ipa \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Unsigned app file. Sign and install it with Sideloadly."
