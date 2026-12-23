@@ -15,7 +15,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [LiveDescribeTests, LiveDescribeUITests]
+        include:
+          - suite: units
+            tests: -only-testing:LiveDescribeTests -skip-testing:LiveDescribeTests/VoiceTests
+            seconds: 120
+          - suite: voice
+            tests: -only-testing:LiveDescribeTests/VoiceTests
+            seconds: 420
+          - suite: screens
+            tests: -only-testing:LiveDescribeUITests
+            seconds: 420
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
@@ -23,11 +32,13 @@ jobs:
           brew install xcodegen
           xcodegen generate
       - name: Test on a simulated iPhone
+        timeout-minutes: 20
         run: |
           set -o pipefail
           UDID=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name == "iPhone 17")][0].udid')
           xcodebuild test -project LiveDescribe.xcodeproj -scheme LiveDescribe \
-            -destination "id=$UDID" -only-testing:${{ matrix.suite }} \
+            -destination "id=$UDID" ${{ matrix.tests }} \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance ${{ matrix.seconds }} \
             -collect-test-diagnostics never CODE_SIGN_IDENTITY=-
 
   ipa:

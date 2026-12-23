@@ -5,8 +5,7 @@ private final class Counter {
     var value = 0
 }
 
-/// These use the real Keychain and the real voice.
-final class DeviceTests: XCTestCase {
+final class KeychainTests: XCTestCase {
     func testKeychain() {
         let keys = KeychainKeyStore(account: "test")
         XCTAssertTrue(keys.save("first"))
@@ -15,7 +14,10 @@ final class DeviceTests: XCTestCase {
         XCTAssertTrue(keys.save(""))
         XCTAssertNil(keys.read())
     }
+}
 
+/// These use the real voice, which is very slow on a simulated iPhone, so GitHub runs them on their own.
+final class VoiceTests: XCTestCase {
     @MainActor
     func testVoiceAnnouncesTheEndOnceAndFinishes() async {
         let speaker = Speaker()
