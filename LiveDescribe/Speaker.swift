@@ -7,7 +7,7 @@ protocol Voice: AnyObject {
     @MainActor func speak(_ text: String, secondsBeforeEnd: TimeInterval, onNearEnd: @escaping @MainActor () -> Void) async
     @MainActor func stop()
     /// Gives the sound back to other apps.
-    @MainActor func release()
+    @MainActor func releaseAudio()
 }
 
 /// Speaks text aloud with the iPhone's built-in voice.
@@ -55,7 +55,7 @@ final class Speaker: NSObject, Voice, AVSpeechSynthesizerDelegate {
         finish()
     }
 
-    func release() {
+    func releaseAudio() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

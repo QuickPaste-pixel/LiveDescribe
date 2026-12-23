@@ -54,7 +54,7 @@ final class DescriptionEngine: ObservableObject {
         pending?.cancel()
         pending = nil
         voice.stop()
-        voice.release()
+        voice.releaseAudio()
         camera.stop()
         UIApplication.shared.isIdleTimerDisabled = false
         isRunning = false

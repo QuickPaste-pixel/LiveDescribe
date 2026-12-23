@@ -2,6 +2,10 @@ import XCTest
 @testable import LiveDescribe
 
 /// These use the real Keychain and the real voice.
+private final class Counter {
+    var value = 0
+}
+
 final class DeviceTests: XCTestCase {
     func testKeychain() {
         let keys = KeychainKeyStore(account: "test")
@@ -15,14 +19,14 @@ final class DeviceTests: XCTestCase {
     @MainActor
     func testVoiceAnnouncesTheEndOnceAndFinishes() async {
         let speaker = Speaker()
-        var nearEnd = 0
+        let nearEnd = Counter()
         let done = expectation(description: "finished")
         Task {
-            await speaker.speak("LiveDescribe is working.", secondsBeforeEnd: 0.5) { nearEnd += 1 }
+            await speaker.speak("LiveDescribe is working.", secondsBeforeEnd: 0.5) { nearEnd.value += 1 }
             done.fulfill()
         }
         await fulfillment(of: [done], timeout: 90)
-        XCTAssertEqual(nearEnd, 1)
+        XCTAssertEqual(nearEnd.value, 1)
     }
 
     @MainActor

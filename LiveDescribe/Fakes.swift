@@ -30,7 +30,7 @@ final class FakeVoice: Voice {
         try? await Task.sleep(for: .seconds(0.5))
     }
     func stop() {}
-    func release() {}
+    func releaseAudio() {}
 }
 
 final class MemoryKeyStore: KeyStore {

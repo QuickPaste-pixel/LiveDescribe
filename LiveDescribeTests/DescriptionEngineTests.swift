@@ -32,24 +32,25 @@ private final class RecordingVoice: Voice {
         requestsAtEnd.append(requests())
     }
     func stop() {}
-    func release() {}
+    func releaseAudio() {}
 }
 
 @MainActor
 final class DescriptionEngineTests: XCTestCase {
-    private let voice = RecordingVoice()
+    private var voice: RecordingVoice!
     private var speeds: SpeedLog!
     private var settings: AppSettings!
 
     override func setUp() async throws {
         let defaults = UserDefaults(suiteName: "engine-tests")!
         defaults.removePersistentDomain(forName: "engine-tests")
+        voice = RecordingVoice()
         speeds = SpeedLog(defaults: defaults)
         settings = AppSettings(defaults: defaults)
         settings.model = "m"
     }
 
-    private func engine(_ describer: Describer, hasKey: Bool = true) -> DescriptionEngine {
+    private func makeEngine(_ describer: Describer, hasKey: Bool = true) -> DescriptionEngine {
         DescriptionEngine(camera: FakeCamera(), describer: describer, voice: voice, speeds: speeds, settings: settings,
                           hasKey: { hasKey }, wait: { _ in await Task.yield() })
     }
@@ -62,7 +63,7 @@ final class DescriptionEngineTests: XCTestCase {
     func testAsksForTheNextWhileSpeakingAndRemembers() async {
         let describer = ScriptedDescriber([.success(.description("One.")), .success(.description("Two."))])
         voice.requests = { describer.previous.count }
-        let engine = engine(describer)
+        let engine = makeEngine(describer)
         engine.start()
         await until { voice.requestsAtEnd.count == 2 }
         engine.stop()
@@ -76,7 +77,7 @@ final class DescriptionEngineTests: XCTestCase {
         let describer = ScriptedDescriber([
             .success(.description("One.")), .success(.same), .success(.description("One.")), .success(.description("Two.")),
         ])
-        let engine = engine(describer)
+        let engine = makeEngine(describer)
         engine.start()
         await until { voice.spoken.count == 2 }
         engine.stop()
@@ -86,7 +87,7 @@ final class DescriptionEngineTests: XCTestCase {
     func testRecordsTimeFromPictureToAnswer() async {
         let describer = ScriptedDescriber([.success(.description("One."))])
         describer.delay = 0.3
-        let engine = engine(describer)
+        let engine = makeEngine(describer)
         engine.start()
         await until { speeds.models["m"]?.count == 1 }
         engine.stop()
@@ -100,7 +101,7 @@ final class DescriptionEngineTests: XCTestCase {
         let describer = ScriptedDescriber([
             .failure(DescribeError.busy), .failure(DescribeError.busy), .success(.description("One.")),
         ])
-        let engine = engine(describer)
+        let engine = makeEngine(describer)
         engine.start()
         await until { voice.spoken.contains("One.") }
         engine.stop()
@@ -109,7 +110,7 @@ final class DescriptionEngineTests: XCTestCase {
     }
 
     func testStopsWhenTheProblemCannotFixItself() async {
-        let engine = engine(ScriptedDescriber([.failure(DescribeError.noCredit)]))
+        let engine = makeEngine(ScriptedDescriber([.failure(DescribeError.noCredit)]))
         engine.start()
         await until { !engine.isRunning }
         XCTAssertEqual(voice.spoken, ["Your OpenRouter credit has run out."])
@@ -118,7 +119,7 @@ final class DescriptionEngineTests: XCTestCase {
 
     func testNeedsAKey() async {
         let describer = ScriptedDescriber([])
-        let engine = engine(describer, hasKey: false)
+        let engine = makeEngine(describer, hasKey: false)
         engine.start()
         await until { !engine.isRunning }
         XCTAssertEqual(voice.spoken, ["Add your OpenRouter key in Settings first."])
