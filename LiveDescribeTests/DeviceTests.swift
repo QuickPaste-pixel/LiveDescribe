@@ -1,11 +1,11 @@
 import XCTest
 @testable import LiveDescribe
 
-/// These use the real Keychain and the real voice.
 private final class Counter {
     var value = 0
 }
 
+/// These use the real Keychain and the real voice.
 final class DeviceTests: XCTestCase {
     func testKeychain() {
         let keys = KeychainKeyStore(account: "test")

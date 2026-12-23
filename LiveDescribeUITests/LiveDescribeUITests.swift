@@ -14,6 +14,13 @@ final class LiveDescribeUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
 
+    /// Reports every problem on the screen, not only the first.
+    private func audit() throws {
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
+        try app.performAccessibilityAudit()
+    }
+
     func testDescribeThenReadModelSpeed() throws {
         app.buttons["Settings"].tap()
         let field = app.secureTextFields["OpenRouter key"]
@@ -33,13 +40,13 @@ final class LiveDescribeUITests: XCTestCase {
         let row = text(startingWith: "Gemini 3.5 Flash Lite. Average")
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         XCTAssertTrue(row.label.contains("Fastest"), row.label)
-        try app.performAccessibilityAudit()
+        try audit()
     }
 
     func testAccessibilityAudit() throws {
-        try app.performAccessibilityAudit()
+        try audit()
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.secureTextFields["OpenRouter key"].waitForExistence(timeout: 20))
-        try app.performAccessibilityAudit()
+        try audit()
     }
 }

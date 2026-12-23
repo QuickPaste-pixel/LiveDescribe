@@ -15,22 +15,22 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("OpenRouter key") {
+            Section {
                 Text(keyStatus).accessibilityIdentifier("keyStatus")
                 SecureField("OpenRouter key", text: $key)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 Button("Save and check key") { Task { await saveKey() } }
                     .foregroundStyle(Color.primary)
-            }
-            Section("Model") {
+            } header: { header("OpenRouter key") }
+            Section {
                 Picker("Model", selection: $settings.model) {
                     ForEach(choices) { Text($0.name).tag($0.id) }
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-            }
-            Section("Another model") {
+            } header: { header("Model") }
+            Section {
                 TextField("OpenRouter model ID", text: $customModel)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -42,10 +42,15 @@ struct SettingsView: View {
                     announce("Now using \(VisionModel.name(for: id)).")
                 }
                 .foregroundStyle(Color.primary)
-            }
+            } header: { header("Another model") }
         }
         .navigationTitle("Settings")
         .onAppear { keyStatus = services.keys.read() == nil ? "No key saved." : "A key is saved." }
+    }
+
+    /// The standard header text does not grow with the largest text sizes.
+    private func header(_ title: String) -> some View {
+        Text(title).font(.headline).foregroundStyle(Color.primary).textCase(nil)
     }
 
     private func saveKey() async {

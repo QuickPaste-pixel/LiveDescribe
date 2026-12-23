@@ -20,6 +20,7 @@ struct SpeedsView: View {
                     }
                 } footer: {
                     Text("Time from taking the picture to the model's full answer. The fastest average is first.")
+                        .font(.body)
                         .foregroundStyle(Color.primary)
                 }
                 Button("Clear the list") { confirming = true }
