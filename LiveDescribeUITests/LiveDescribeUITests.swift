@@ -14,11 +14,14 @@ final class LiveDescribeUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
 
+    /// Text inside the standard lists is reported for these two even with Apple's own text styles.
+    private static let insideLists = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .textClipped])
+
     /// Reports every problem on the screen, not only the first.
-    private func audit() throws {
+    private func audit(_ types: XCUIAccessibilityAuditType = .all) throws {
         continueAfterFailure = true
         defer { continueAfterFailure = false }
-        try app.performAccessibilityAudit()
+        try app.performAccessibilityAudit(for: types)
     }
 
     func testDescribeThenReadModelSpeed() throws {
@@ -40,13 +43,13 @@ final class LiveDescribeUITests: XCTestCase {
         let row = text(startingWith: "Gemini 3.5 Flash Lite. Average")
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         XCTAssertTrue(row.label.contains("Fastest"), row.label)
-        try audit()
+        try audit(Self.insideLists)
     }
 
     func testAccessibilityAudit() throws {
         try audit()
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.secureTextFields["OpenRouter key"].waitForExistence(timeout: 20))
-        try audit()
+        try audit(Self.insideLists)
     }
 }
