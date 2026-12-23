@@ -1,0 +1,91 @@
+import XCTest
+@testable import LiveDescribe
+
+/// Answers requests inside the test, so nothing reaches the internet.
+final class StubServer: URLProtocol {
+    static var answers: [(Int, String)] = []
+    static var bodies: [[String: Any]] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        var data = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let n = stream.read(&buffer, maxLength: buffer.count), n > 0 { data.append(buffer, count: n) }
+        }
+        Self.bodies.append((try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:])
+        let (code, text) = Self.answers.removeFirst()
+        let response = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(text.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class OpenRouterTests: XCTestCase {
+    private var router: OpenRouter!
+
+    override func setUp() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubServer.self]
+        StubServer.answers = []
+        StubServer.bodies = []
+        router = OpenRouter(session: URLSession(configuration: configuration)) { "test-key" }
+    }
+
+    private func answer(_ text: String) -> (Int, String) {
+        (200, #"{"choices":[{"message":{"content":"\#(text)"}}]}"#)
+    }
+
+    private func assertFails(_ expected: DescribeError, model: String = "m", line: UInt = #line) async {
+        do {
+            _ = try await router.describe(Data([1]), model: model, previous: [])
+            XCTFail("Expected \(expected)", line: line)
+        } catch {
+            XCTAssertEqual(error as? DescribeError, expected, line: line)
+        }
+    }
+
+    func testDescriptionAndRequest() async throws {
+        StubServer.answers = [answer("A **door** ahead.")]
+        let reply = try await router.describe(Data([1, 2]), model: "m", previous: ["A wall."])
+        XCTAssertEqual(reply, .description("A door ahead."))
+
+        let body = try XCTUnwrap(StubServer.bodies.first)
+        XCTAssertEqual(body["model"] as? String, "m")
+        XCTAssertEqual((body["reasoning"] as? [String: String])?["effort"], "none")
+        let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
+        let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
+        XCTAssertTrue((parts[0]["text"] as? String)?.contains("A wall.") == true)
+        XCTAssertEqual((parts[1]["image_url"] as? [String: String])?["url"], "data:image/jpeg;base64,AQI=")
+    }
+
+    func testSame() async throws {
+        StubServer.answers = [answer("Same.")]
+        let reply = try await router.describe(Data(), model: "m", previous: ["A wall."])
+        XCTAssertEqual(reply, .same)
+    }
+
+    func testErrors() async {
+        StubServer.answers = [
+            (401, "{}"), (402, "{}"), (429, "{}"), answer(""),
+            (200, #"{"error":{"code":502,"message":"Down"}}"#),
+        ]
+        await assertFails(.badKey)
+        await assertFails(.noCredit)
+        await assertFails(.busy)
+        await assertFails(.emptyReply)
+        await assertFails(.server(502, "Down"))
+    }
+
+    func testModelThatMustThinkGetsTheLowestSetting() async throws {
+        StubServer.answers = [(400, #"{"error":{"message":"Reasoning is mandatory"}}"#), answer("A door.")]
+        await assertFails(.settingsChanged)
+        _ = try await router.describe(Data(), model: "m", previous: [])
+        XCTAssertEqual((StubServer.bodies.last?["reasoning"] as? [String: String])?["effort"], "minimal")
+    }
+}

@@ -1,0 +1,78 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var settings: AppSettings
+    let services: Services
+    @State private var key = ""
+    @State private var keyStatus = ""
+    @State private var customModel = ""
+
+    /// The presets, plus the model in use when it was typed in.
+    private var choices: [VisionModel] {
+        let current = VisionModel(id: settings.model, name: settings.model)
+        return VisionModel.presets.contains { $0.id == current.id } ? VisionModel.presets : VisionModel.presets + [current]
+    }
+
+    var body: some View {
+        Form {
+            Section("OpenRouter key") {
+                Text(keyStatus).accessibilityIdentifier("keyStatus")
+                SecureField("OpenRouter key", text: $key)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                Button("Save and check key") { Task { await saveKey() } }
+                    .foregroundStyle(Color.primary)
+            }
+            Section("Model") {
+                Picker("Model", selection: $settings.model) {
+                    ForEach(choices) { Text($0.name).tag($0.id) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            Section("Another model") {
+                TextField("OpenRouter model ID", text: $customModel)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                Button("Use this model") {
+                    let id = customModel.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !id.isEmpty else { return }
+                    settings.model = id
+                    customModel = ""
+                    announce("Now using \(VisionModel.name(for: id)).")
+                }
+                .foregroundStyle(Color.primary)
+            }
+        }
+        .navigationTitle("Settings")
+        .onAppear { keyStatus = services.keys.read() == nil ? "No key saved." : "A key is saved." }
+    }
+
+    private func saveKey() async {
+        let new = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !new.isEmpty {
+            guard services.keys.save(new) else {
+                show("The iPhone could not save the key.")
+                return
+            }
+            key = ""
+        }
+        do {
+            try await services.checkKey()
+            show("The key works and is saved.")
+        } catch let error as DescribeError {
+            show(error.localizedDescription)
+        } catch {
+            show("The key is saved, but OpenRouter could not be reached to check it.")
+        }
+    }
+
+    private func show(_ text: String) {
+        keyStatus = text
+        announce(text)
+    }
+
+    private func announce(_ text: String) {
+        AccessibilityNotification.Announcement(text).post()
+    }
+}

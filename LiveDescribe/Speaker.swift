@@ -1,40 +1,98 @@
 import AVFoundation
+import QuartzCore
+
+protocol Voice: AnyObject {
+    /// Speaks the text and returns when it has finished or was stopped.
+    /// Calls `onNearEnd` once, when about `secondsBeforeEnd` of speech is left.
+    @MainActor func speak(_ text: String, secondsBeforeEnd: TimeInterval, onNearEnd: @escaping @MainActor () -> Void) async
+    @MainActor func stop()
+    /// Gives the sound back to other apps.
+    @MainActor func release()
+}
 
 /// Speaks text aloud with the iPhone's built-in voice.
-final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
-    @Published private(set) var status = "Ready"
-
+@MainActor
+final class Speaker: NSObject, Voice, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
+    private var finished: CheckedContinuation<Void, Never>?
+    private var onNearEnd: (@MainActor () -> Void)?
+    private var secondsBeforeEnd: TimeInterval = 0
+    private var startedAt: TimeInterval = 0
+    /// Learned from the voice itself, so the estimate fits any voice.
+    private var lettersPerSecond = 14.0
+    /// Late callbacks from a stopped sentence must not affect the next one.
+    private var utterance: AVSpeechUtterance?
+    private var current: ObjectIdentifier? { utterance.map { ObjectIdentifier($0) } }
 
     override init() {
         super.init()
         synthesizer.delegate = self
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, secondsBeforeEnd: TimeInterval, onNearEnd: @escaping @MainActor () -> Void) async {
+        stop()
         // The playback category keeps speech audible when the silent switch is on.
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-            try session.setActive(true)
-        } catch {
-            setStatus("Audio error: \(error.localizedDescription)")
-            return
-        }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+        try? session.setActive(true)
 
-        synthesizer.stopSpeaking(at: .immediate)
+        self.secondsBeforeEnd = secondsBeforeEnd
+        self.onNearEnd = onNearEnd
+        startedAt = CACurrentMediaTime()
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
-        setStatus("Speaking")
-        synthesizer.speak(utterance)
+        self.utterance = utterance
+        await withCheckedContinuation { continuation in
+            finished = continuation
+            synthesizer.speak(utterance)
+        }
     }
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        setStatus("Finished speaking")
+    func stop() {
+        onNearEnd = nil
+        utterance = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        finish()
+    }
+
+    func release() {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private func setStatus(_ text: String) {
-        DispatchQueue.main.async { self.status = text }
+    private func finish() {
+        finished?.resume()
+        finished = nil
+    }
+
+    private func reached(_ position: Int, of length: Int) {
+        let elapsed = CACurrentMediaTime() - startedAt
+        if position > 20, elapsed > 1 { lettersPerSecond = Double(position) / elapsed }
+        if Double(length - position) / lettersPerSecond <= secondsBeforeEnd { fireNearEnd() }
+    }
+
+    private func fireNearEnd() {
+        let action = onNearEnd
+        onNearEnd = nil
+        action?()
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString range: NSRange, utterance: AVSpeechUtterance) {
+        let length = (utterance.speechString as NSString).length
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in if self.current == id { self.reached(range.location, of: length) } }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in if self.current == id { self.startedAt = CACurrentMediaTime() } }
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let id = ObjectIdentifier(utterance)
+        Task { @MainActor in
+            guard self.current == id else { return }
+            self.fireNearEnd()
+            self.finish()
+        }
     }
 }

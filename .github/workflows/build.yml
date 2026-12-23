@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -12,6 +12,10 @@ jobs:
   test:
     runs-on: xcode-27
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [LiveDescribeTests, LiveDescribeUITests]
     steps:
       - uses: actions/checkout@v4
       - name: Generate the Xcode project
@@ -23,7 +27,8 @@ jobs:
           set -o pipefail
           UDID=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS-27")) | .value[] | select(.name == "iPhone 17")][0].udid')
           xcodebuild test -project LiveDescribe.xcodeproj -scheme LiveDescribe \
-            -destination "id=$UDID" CODE_SIGNING_ALLOWED=NO
+            -destination "id=$UDID" -only-testing:${{ matrix.suite }} \
+            -collect-test-diagnostics never CODE_SIGN_IDENTITY=-
 
   ipa:
     runs-on: xcode-27
@@ -54,6 +59,7 @@ jobs:
 
   release:
     needs: [test, ipa]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -68,4 +74,4 @@ jobs:
           gh release create "build-${{ github.run_number }}" LiveDescribe.ipa \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Build ${{ github.run_number }}" \
-            --notes "Unsigned app file. Sign and install it with Sideloadly."
+            --notes "Unsigned app file. Install it with AltStore."

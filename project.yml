@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   LiveDescribe:
@@ -19,9 +19,19 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: LiveDescribe
+        INFOPLIST_KEY_NSCameraUsageDescription: LiveDescribe uses the camera to describe what is in front of you.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+  LiveDescribeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [LiveDescribeTests]
+    dependencies:
+      - target: LiveDescribe
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
   LiveDescribeUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -36,6 +46,7 @@ schemes:
     build:
       targets:
         LiveDescribe: all
+        LiveDescribeTests: [test]
         LiveDescribeUITests: [test]
     test:
-      targets: [LiveDescribeUITests]
+      targets: [LiveDescribeTests, LiveDescribeUITests]
