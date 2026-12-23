@@ -19,8 +19,35 @@ final class KeychainTests: XCTestCase {
 /// These use the real voice, which is very slow on a simulated iPhone, so GitHub runs them on their own.
 final class VoiceTests: XCTestCase {
     @MainActor
+    private var settings: AppSettings {
+        let defaults = UserDefaults(suiteName: "voice-tests")!
+        defaults.removePersistentDomain(forName: "voice-tests")
+        return AppSettings(defaults: defaults)
+    }
+
+    @MainActor
+    func testUsesTheChosenVoiceAndSpeed() throws {
+        let voices = VoiceChoice.installed()
+        print("English voices:", voices.map(\.name))
+        XCTAssertEqual(Set(voices.map(\.id)).count, voices.count)
+        let settings = self.settings
+        let speaker = Speaker(settings: settings)
+        XCTAssertEqual(speaker.makeUtterance("Hello").voice?.language, "en-US")
+
+        let choice = try XCTUnwrap(voices.last)
+        settings.voice = choice.id
+        settings.speechRate = 0.8
+        let utterance = speaker.makeUtterance("Hello")
+        XCTAssertEqual(utterance.voice?.identifier, choice.id)
+        XCTAssertEqual(utterance.rate, 0.8, accuracy: 0.001)
+
+        settings.voice = "deleted.voice"
+        XCTAssertEqual(speaker.makeUtterance("Hello").voice?.language, "en-US")
+    }
+
+    @MainActor
     func testVoiceAnnouncesTheEndOnceAndFinishes() async {
-        let speaker = Speaker()
+        let speaker = Speaker(settings: settings)
         let nearEnd = Counter()
         let done = expectation(description: "finished")
         Task {
@@ -33,7 +60,7 @@ final class VoiceTests: XCTestCase {
 
     @MainActor
     func testStoppingTheVoiceReturnsAtOnce() async {
-        let speaker = Speaker()
+        let speaker = Speaker(settings: settings)
         let done = expectation(description: "stopped")
         Task {
             await speaker.speak(String(repeating: "A long sentence. ", count: 50), secondsBeforeEnd: 0) {

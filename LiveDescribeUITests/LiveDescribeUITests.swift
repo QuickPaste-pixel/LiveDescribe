@@ -46,6 +46,43 @@ final class LiveDescribeUITests: XCTestCase {
         try audit(Self.insideLists)
     }
 
+    func testChangeAndRestoreThePrompt() throws {
+        app.buttons["Settings"].tap()
+        app.buttons["Prompt"].tap()
+        let editor = app.textViews["Prompt text"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 20))
+        // A long prompt scrolls inside its box, which the audit reports as clipped.
+        try audit(XCUIAccessibilityAuditType.all.subtracting(.textClipped))
+        let original = try XCTUnwrap(editor.value as? String)
+        XCTAssertTrue(original.hasPrefix("You are the eyes"), original)
+
+        editor.tap()
+        editor.typeText("Only people. ")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Prompt"].tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 20))
+        XCTAssertTrue((editor.value as? String)?.contains("Only people.") == true)
+
+        app.buttons["Restore the original prompt"].tap()
+        let restore = app.buttons["Restore"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 20))
+        restore.tap()
+        XCTAssertTrue(app.buttons["Restore the original prompt"].waitForExistence(timeout: 20))
+        XCTAssertEqual(editor.value as? String, original)
+    }
+
+    func testVoiceAndSpeed() throws {
+        app.buttons["Settings"].tap()
+        app.buttons["Voice and speed"].tap()
+        let slider = app.sliders["Speed"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 20))
+        XCTAssertEqual(slider.value as? String, "50 percent")
+        try audit(Self.insideLists)
+        slider.adjust(toNormalizedSliderPosition: 1)
+        XCTAssertNotEqual(slider.value as? String, "50 percent")
+        app.buttons["Play a sample"].tap()
+    }
+
     func testAccessibilityAudit() throws {
         try audit()
         app.buttons["Settings"].tap()

@@ -116,11 +116,12 @@ final class DescriptionEngine: ObservableObject {
 
     private func ask() -> Task<Reply, Error> {
         let model = settings.model
+        let instructions = settings.instructions
         let previous = recent
         return Task {
             let frame = try await camera.capture()
             do {
-                let reply = try await describer.describe(frame.jpeg, model: model, previous: previous)
+                let reply = try await describer.describe(frame.jpeg, model: model, instructions: instructions, previous: previous)
                 try Task.checkCancellation()
                 speeds.record(CACurrentMediaTime() - frame.capturedAt, for: model)
                 return reply

@@ -16,7 +16,7 @@ final class FakeCamera: FrameSource {
 final class FakeDescriber: Describer {
     private var number = 0
 
-    func describe(_ jpeg: Data, model: String, previous: [String]) async throws -> Reply {
+    func describe(_ jpeg: Data, model: String, instructions: String, previous: [String]) async throws -> Reply {
         try await Task.sleep(for: .seconds(0.3))
         number += 1
         return .description("Test description \(number).")
@@ -47,7 +47,7 @@ extension Services {
         let name = "fakes"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
-        return Services(defaults: defaults, keys: MemoryKeyStore(), camera: FakeCamera(), voice: FakeVoice(),
+        return Services(settings: AppSettings(defaults: defaults), defaults: defaults, keys: MemoryKeyStore(), camera: FakeCamera(), voice: FakeVoice(),
                         describer: FakeDescriber(), checkKey: {})
     }
 }

@@ -16,6 +16,10 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
+                NavigationLink("Prompt") { PromptView(settings: settings) }
+                NavigationLink("Voice and speed") { VoiceView(settings: settings, services: services) }
+            }
+            Section {
                 Text(keyStatus).accessibilityIdentifier("keyStatus")
                 SecureField("OpenRouter key", text: $key)
                     .autocorrectionDisabled()

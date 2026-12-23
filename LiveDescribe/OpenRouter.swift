@@ -7,7 +7,7 @@ enum Reply: Equatable {
 }
 
 protocol Describer {
-    func describe(_ jpeg: Data, model: String, previous: [String]) async throws -> Reply
+    func describe(_ jpeg: Data, model: String, instructions: String, previous: [String]) async throws -> Reply
 }
 
 enum DescribeError: LocalizedError, Equatable {
@@ -38,15 +38,14 @@ enum DescribeError: LocalizedError, Equatable {
 }
 
 final class OpenRouter: Describer {
-    static let instructions = """
+    /// Can be changed in Settings.
+    static let originalPrompt = """
     You are the eyes of a blind person who is holding a phone camera. Describe what the camera sees now, in English.
     Use one or two short sentences, at most 35 words. Start with the most important thing. \
     Say where things are: left, right, ahead, near or far.
     Only say what you can clearly see. If something is not clear, say it is unclear. Never guess. \
     If the whole picture is too dark, blurred or covered, say so.
     Do not start with "the image shows" or similar words. Use plain text without symbols or lists.
-    You may be given your last descriptions. Do not repeat them: say only what is new or has changed. \
-    If nothing important has changed, answer with exactly one word: SAME
     """
 
     private let session: URLSession
@@ -64,7 +63,7 @@ final class OpenRouter: Describer {
         self.key = key
     }
 
-    func describe(_ jpeg: Data, model: String, previous: [String]) async throws -> Reply {
+    func describe(_ jpeg: Data, model: String, instructions: String, previous: [String]) async throws -> Reply {
         guard let key = key(), !key.isEmpty else { throw DescribeError.noKey }
         let level = lock.withLock { refused[model] ?? 0 }
 
@@ -72,7 +71,7 @@ final class OpenRouter: Describer {
         request.httpMethod = "POST"
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try Self.body(jpeg, model: model, previous: previous, effort: Self.efforts[level])
+        request.httpBody = try Self.body(jpeg, model: model, instructions: instructions, previous: previous, effort: Self.efforts[level])
 
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -93,11 +92,13 @@ final class OpenRouter: Describer {
         if code != 200 { throw Self.error(code, data) }
     }
 
-    static func body(_ jpeg: Data, model: String, previous: [String], effort: String?) throws -> Data {
+    static func body(_ jpeg: Data, model: String, instructions: String, previous: [String], effort: String?) throws -> Data {
+        // Not part of the prompt that can be changed, because the app depends on the answer SAME.
         var question = "Describe what the camera sees now."
         if !previous.isEmpty {
             question = "Your last descriptions, oldest first:\n" + previous.map { "- \($0)" }.joined(separator: "\n")
-                + "\n\nDescribe what is new or has changed now, or answer SAME."
+                + "\n\nDo not repeat them. Say only what is new or has changed now. "
+                + "If nothing important has changed, answer with exactly one word: SAME"
         }
         var body: [String: Any] = [
             "model": model,

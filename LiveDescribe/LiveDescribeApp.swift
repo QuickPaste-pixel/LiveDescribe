@@ -24,10 +24,13 @@ final class Services: ObservableObject {
     let keys: KeyStore
     let engine: DescriptionEngine
     let checkKey: () async throws -> Void
+    private let voice: Voice
+    private var samples = 0
 
-    init(defaults: UserDefaults, keys: KeyStore, camera: FrameSource, voice: Voice, describer: Describer,
+    init(settings: AppSettings, defaults: UserDefaults, keys: KeyStore, camera: FrameSource, voice: Voice, describer: Describer,
          checkKey: @escaping () async throws -> Void) {
-        settings = AppSettings(defaults: defaults)
+        self.settings = settings
+        self.voice = voice
         speeds = SpeedLog(defaults: defaults)
         self.keys = keys
         self.checkKey = checkKey
@@ -37,13 +40,24 @@ final class Services: ObservableObject {
         )
     }
 
+    /// Speaks a sentence with the chosen voice and speed.
+    func playSample() async {
+        samples += 1
+        let number = samples
+        await voice.speak("A wooden door is ahead, slightly to the left. A chair is near you on the right.",
+                          secondsBeforeEnd: 0) {}
+        // A newer sample or the descriptions may be speaking by now.
+        if number == samples, !engine.isRunning { voice.releaseAudio() }
+    }
+
     static func make() -> Services {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-fakes") { return .fakes() }
         #endif
         let keys = KeychainKeyStore()
         let router = OpenRouter(key: keys.read)
-        return Services(defaults: .standard, keys: keys, camera: Camera(), voice: Speaker(), describer: router,
-                        checkKey: router.checkKey)
+        let settings = AppSettings()
+        return Services(settings: settings, defaults: .standard, keys: keys, camera: Camera(),
+                        voice: Speaker(settings: settings), describer: router, checkKey: router.checkKey)
     }
 }

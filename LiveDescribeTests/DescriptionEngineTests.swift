@@ -6,11 +6,13 @@ private final class ScriptedDescriber: Describer {
     var script: [Result<Reply, Error>]
     var delay: TimeInterval = 0
     private(set) var previous: [[String]] = []
+    private(set) var instructions: [String] = []
 
     init(_ script: [Result<Reply, Error>]) { self.script = script }
 
-    func describe(_ jpeg: Data, model: String, previous: [String]) async throws -> Reply {
+    func describe(_ jpeg: Data, model: String, instructions: String, previous: [String]) async throws -> Reply {
         self.previous.append(previous)
+        self.instructions.append(instructions)
         if script.isEmpty { try await Task.sleep(for: .seconds(60)) }
         let next = script.removeFirst()
         if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
@@ -71,6 +73,21 @@ final class DescriptionEngineTests: XCTestCase {
         XCTAssertEqual(voice.requestsAtEnd.first, 2, "The second picture must be asked about before the first sentence ends")
         XCTAssertEqual(describer.previous.prefix(2), [[], ["One."]])
         XCTAssertFalse(engine.isRunning)
+    }
+
+    func testUsesAChangedPromptFromTheNextPicture() async {
+        let describer = ScriptedDescriber([.success(.description("One.")), .success(.description("Two."))])
+        settings.prompt = "First prompt."
+        voice.requests = { [settings] in
+            settings!.prompt = "Second prompt."
+            return 0
+        }
+        let engine = makeEngine(describer)
+        engine.start()
+        await until { describer.instructions.count == 3 }
+        engine.stop()
+        // The second picture was asked about before the prompt changed.
+        XCTAssertEqual(describer.instructions, ["First prompt.", "First prompt.", "Second prompt."])
     }
 
     func testDoesNotRepeat() async {

@@ -10,10 +10,11 @@ protocol Voice: AnyObject {
     @MainActor func releaseAudio()
 }
 
-/// Speaks text aloud with the iPhone's built-in voice.
+/// Speaks text aloud with the iPhone's built-in voices, using the voice and speed chosen in Settings.
 @MainActor
 final class Speaker: NSObject, Voice, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
+    private let settings: AppSettings
     private var finished: CheckedContinuation<Void, Never>?
     private var onNearEnd: (@MainActor () -> Void)?
     private var secondsBeforeEnd: TimeInterval = 0
@@ -24,7 +25,8 @@ final class Speaker: NSObject, Voice, AVSpeechSynthesizerDelegate {
     private var utterance: AVSpeechUtterance?
     private var current: ObjectIdentifier? { utterance.map { ObjectIdentifier($0) } }
 
-    override init() {
+    init(settings: AppSettings) {
+        self.settings = settings
         super.init()
         synthesizer.delegate = self
     }
@@ -39,13 +41,21 @@ final class Speaker: NSObject, Voice, AVSpeechSynthesizerDelegate {
         self.secondsBeforeEnd = secondsBeforeEnd
         self.onNearEnd = onNearEnd
         startedAt = CACurrentMediaTime()
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
+        let utterance = makeUtterance(text)
         self.utterance = utterance
         await withCheckedContinuation { continuation in
             finished = continuation
             synthesizer.speak(utterance)
         }
+    }
+
+    func makeUtterance(_ text: String) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: text)
+        // A voice can be deleted from the iPhone after it was chosen here.
+        let chosen = settings.voice.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: settings.voice)
+        utterance.voice = chosen ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.rate = Float(settings.speechRate)
+        return utterance
     }
 
     func stop() {

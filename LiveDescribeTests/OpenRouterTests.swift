@@ -43,7 +43,7 @@ final class OpenRouterTests: XCTestCase {
 
     private func assertFails(_ expected: DescribeError, model: String = "m", line: UInt = #line) async {
         do {
-            _ = try await router.describe(Data([1]), model: model, previous: [])
+            _ = try await router.describe(Data([1]), model: model, instructions: "Be brief.", previous: [])
             XCTFail("Expected \(expected)", line: line)
         } catch {
             XCTAssertEqual(error as? DescribeError, expected, line: line)
@@ -52,7 +52,7 @@ final class OpenRouterTests: XCTestCase {
 
     func testDescriptionAndRequest() async throws {
         StubServer.answers = [answer("A **door** ahead.")]
-        let reply = try await router.describe(Data([1, 2]), model: "m", previous: ["A wall."])
+        let reply = try await router.describe(Data([1, 2]), model: "m", instructions: "Be brief.", previous: ["A wall."])
         XCTAssertEqual(reply, .description("A door ahead."))
 
         let body = try XCTUnwrap(StubServer.bodies.first)
@@ -60,13 +60,16 @@ final class OpenRouterTests: XCTestCase {
         XCTAssertEqual((body["reasoning"] as? [String: String])?["effort"], "none")
         let messages = try XCTUnwrap(body["messages"] as? [[String: Any]])
         let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
-        XCTAssertTrue((parts[0]["text"] as? String)?.contains("A wall.") == true)
+        XCTAssertEqual(messages.first?["content"] as? String, "Be brief.")
+        // The app relies on these words, whatever the prompt says.
+        let question = try XCTUnwrap(parts[0]["text"] as? String)
+        XCTAssertTrue(question.contains("A wall.") && question.contains("exactly one word: SAME"), question)
         XCTAssertEqual((parts[1]["image_url"] as? [String: String])?["url"], "data:image/jpeg;base64,AQI=")
     }
 
     func testSame() async throws {
         StubServer.answers = [answer("Same.")]
-        let reply = try await router.describe(Data(), model: "m", previous: ["A wall."])
+        let reply = try await router.describe(Data(), model: "m", instructions: "Be brief.", previous: ["A wall."])
         XCTAssertEqual(reply, .same)
     }
 
@@ -85,7 +88,7 @@ final class OpenRouterTests: XCTestCase {
     func testModelThatMustThinkGetsTheLowestSetting() async throws {
         StubServer.answers = [(400, #"{"error":{"message":"Reasoning is mandatory"}}"#), answer("A door.")]
         await assertFails(.settingsChanged)
-        _ = try await router.describe(Data(), model: "m", previous: [])
+        _ = try await router.describe(Data(), model: "m", instructions: "Be brief.", previous: [])
         XCTAssertEqual((StubServer.bodies.last?["reasoning"] as? [String: String])?["effort"], "minimal")
     }
 }
