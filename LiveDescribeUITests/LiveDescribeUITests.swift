@@ -21,7 +21,13 @@ final class LiveDescribeUITests: XCTestCase {
     private func audit(_ types: XCUIAccessibilityAuditType = .all) throws {
         continueAfterFailure = true
         defer { continueAfterFailure = false }
-        try app.performAccessibilityAudit(for: types)
+        let bar = app.navigationBars.firstMatch.frame
+        try app.performAccessibilityAudit(for: types) { issue in
+            // Text that has scrolled under the see-through title bar is faded on purpose.
+            guard issue.auditType == .contrast, let frame = issue.element?.frame else { return false }
+            print("Contrast:", issue.element?.label ?? "", frame, "title bar:", bar)
+            return frame.minY < bar.maxY
+        }
     }
 
     func testDescribeThenReadModelSpeed() throws {
@@ -102,6 +108,8 @@ final class LiveDescribeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Voice and speed"].waitForExistence(timeout: 20))
         try audit(Self.insideLists)
         app.swipeUp()
+        // Check only when the list has stopped moving.
+        Thread.sleep(forTimeInterval: 2)
         try audit(Self.insideLists)
     }
 }
