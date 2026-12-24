@@ -15,6 +15,8 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(settings.instructions, OpenRouter.originalPrompt)
         XCTAssertEqual(settings.speechRate, 0.5)
         XCTAssertEqual(settings.voice, "")
+        XCTAssertEqual(settings.turnAngle, 30)
+        XCTAssertTrue(settings.saveWhenStill)
     }
 
     func testChangesAreKept() {
@@ -22,10 +24,14 @@ final class AppSettingsTests: XCTestCase {
         settings.prompt = "Only people."
         settings.speechRate = 0.7
         settings.voice = "some.voice"
+        settings.turnAngle = 0
+        settings.saveWhenStill = false
         let reopened = AppSettings(defaults: defaults)
         XCTAssertEqual(reopened.instructions, "Only people.")
         XCTAssertEqual(reopened.speechRate, 0.7)
         XCTAssertEqual(reopened.voice, "some.voice")
+        XCTAssertEqual(reopened.turnAngle, 0)
+        XCTAssertFalse(reopened.saveWhenStill)
     }
 
     func testAnEmptyOrRestoredPromptIsTheOriginal() {

@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.0"
+    MARKETING_VERSION: "0.4.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   LiveDescribe:
@@ -20,6 +20,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: LiveDescribe
         INFOPLIST_KEY_NSCameraUsageDescription: LiveDescribe uses the camera to describe what is in front of you.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: LiveDescribe listens when you ask a question about what the camera sees.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: LiveDescribe turns your spoken question into text. Apple may process the sound on its servers.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait

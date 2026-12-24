@@ -20,6 +20,19 @@ struct SettingsView: View {
                 NavigationLink("Voice and speed") { VoiceView(settings: settings, services: services) }
             }
             Section {
+                Picker("Start again after", selection: $settings.turnAngle) {
+                    Text("Small turns, 20 degrees").tag(20.0)
+                    Text("Normal turns, 30 degrees").tag(30.0)
+                    Text("Large turns, 45 degrees").tag(45.0)
+                    Text("Never").tag(0.0)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: { header("Describe the new view after") }
+            Section {
+                Toggle("Save credit when nothing moves", isOn: $settings.saveWhenStill)
+            }
+            Section {
                 Text(keyStatus).accessibilityIdentifier("keyStatus")
                 SecureField("OpenRouter key", text: $key)
                     .autocorrectionDisabled()
@@ -67,7 +80,7 @@ struct SettingsView: View {
             key = ""
         }
         do {
-            try await services.checkKey()
+            _ = try await services.spending()
             show("The key works and is saved.")
         } catch let error as DescribeError {
             show(error.localizedDescription)

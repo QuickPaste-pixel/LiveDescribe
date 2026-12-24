@@ -27,6 +27,8 @@ final class LiveDescribeUITests: XCTestCase {
     func testDescribeThenReadModelSpeed() throws {
         app.buttons["Settings"].tap()
         let field = app.secureTextFields["OpenRouter key"]
+        // Lists only load what is near the screen.
+        for _ in 0..<5 where !field.exists { app.swipeUp() }
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
         field.typeText("test-key")
@@ -38,11 +40,22 @@ final class LiveDescribeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Test description 2."].waitForExistence(timeout: 60))
         app.buttons["Stop"].tap()
         XCTAssertTrue(app.buttons["Start describing"].waitForExistence(timeout: 20))
+        app.buttons["Ask a question"].tap()
+        XCTAssertTrue(app.buttons["Send the question"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Answer to: Is the door open?"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Start describing"].waitForExistence(timeout: 20))
+        XCTAssertTrue(text(startingWith: "This session cost").exists)
+        app.buttons["Read text"].tap()
+        XCTAssertTrue(app.staticTexts["Test sign."].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Start describing"].waitForExistence(timeout: 20))
+        try audit()
 
-        app.buttons["Model speeds"].tap()
+        app.buttons["Speeds and cost"].tap()
         let row = text(startingWith: "Gemini 3.5 Flash Lite. Average")
         XCTAssertTrue(row.waitForExistence(timeout: 20))
-        XCTAssertTrue(row.label.contains("Fastest"), row.label)
+        XCTAssertTrue(row.label.contains("Fastest") && row.label.contains("Cost"), row.label)
+        app.buttons["Check what my key has spent"].tap()
+        XCTAssertTrue(text(startingWith: "This key has spent 5.0 cents today").waitForExistence(timeout: 20))
         try audit(Self.insideLists)
     }
 
@@ -86,7 +99,9 @@ final class LiveDescribeUITests: XCTestCase {
     func testAccessibilityAudit() throws {
         try audit()
         app.buttons["Settings"].tap()
-        XCTAssertTrue(app.secureTextFields["OpenRouter key"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Voice and speed"].waitForExistence(timeout: 20))
+        try audit(Self.insideLists)
+        app.swipeUp()
         try audit(Self.insideLists)
     }
 }

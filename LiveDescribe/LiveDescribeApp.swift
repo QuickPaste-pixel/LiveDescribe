@@ -23,21 +23,20 @@ final class Services: ObservableObject {
     let speeds: SpeedLog
     let keys: KeyStore
     let engine: DescriptionEngine
-    let checkKey: () async throws -> Void
+    /// Fails when the key does not work.
+    let spending: () async throws -> Spending
     private let voice: Voice
     private var samples = 0
 
-    init(settings: AppSettings, defaults: UserDefaults, keys: KeyStore, camera: FrameSource, voice: Voice, describer: Describer,
-         checkKey: @escaping () async throws -> Void) {
+    init(settings: AppSettings, defaults: UserDefaults, keys: KeyStore, parts: DescriptionEngine.Parts,
+         spending: @escaping () async throws -> Spending) {
         self.settings = settings
-        self.voice = voice
+        voice = parts.voice
         speeds = SpeedLog(defaults: defaults)
         self.keys = keys
-        self.checkKey = checkKey
-        engine = DescriptionEngine(
-            camera: camera, describer: describer, voice: voice, speeds: speeds, settings: settings,
-            hasKey: { keys.read()?.isEmpty == false }
-        )
+        self.spending = spending
+        engine = DescriptionEngine(parts: parts, speeds: speeds, settings: settings,
+                                   hasKey: { keys.read()?.isEmpty == false })
     }
 
     /// Speaks a sentence with the chosen voice and speed.
@@ -57,7 +56,10 @@ final class Services: ObservableObject {
         let keys = KeychainKeyStore()
         let router = OpenRouter(key: keys.read)
         let settings = AppSettings()
-        return Services(settings: settings, defaults: .standard, keys: keys, camera: Camera(),
-                        voice: Speaker(settings: settings), describer: router, checkKey: router.checkKey)
+        let cues = Cues()
+        let parts = DescriptionEngine.Parts(
+            camera: Camera(), describer: router, voice: Speaker(settings: settings), motion: Motion(),
+            listener: SpeechListener(cues: cues), cues: cues)
+        return Services(settings: settings, defaults: .standard, keys: keys, parts: parts, spending: router.spending)
     }
 }

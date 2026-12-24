@@ -1,4 +1,5 @@
 import AVFoundation
+import NaturalLanguage
 import QuartzCore
 
 protocol Voice: AnyObject {
@@ -53,9 +54,20 @@ final class Speaker: NSObject, Voice, AVSpeechSynthesizerDelegate {
         let utterance = AVSpeechUtterance(string: text)
         // A voice can be deleted from the iPhone after it was chosen here.
         let chosen = settings.voice.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: settings.voice)
-        utterance.voice = chosen ?? AVSpeechSynthesisVoice(language: "en-US")
+        utterance.voice = Self.foreignVoice(for: text) ?? chosen ?? AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = Float(settings.speechRate)
         return utterance
+    }
+
+    /// An English voice cannot read Arabic or French signs, so longer text in another language gets its own voice.
+    private static func foreignVoice(for text: String) -> AVSpeechSynthesisVoice? {
+        guard text.count >= 20 else { return nil }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard let (language, certainty) = recognizer.languageHypotheses(withMaximum: 1).first,
+              language != .english, certainty > 0.9 else { return nil }
+        return AVSpeechSynthesisVoice(language: language.rawValue)
+            ?? AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix(language.rawValue + "-") }
     }
 
     func stop() {

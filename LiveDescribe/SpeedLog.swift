@@ -1,6 +1,6 @@
 import Foundation
 
-/// How long one model takes, from the moment the picture is taken until its full answer has arrived.
+/// How long one model takes, from the moment the picture is taken until its full answer has arrived, and what it costs.
 struct ModelSpeed: Codable, Identifiable, Equatable {
     let id: String
     var count = 0
@@ -9,6 +9,9 @@ struct ModelSpeed: Codable, Identifiable, Equatable {
     var slowest: TimeInterval = 0
     var last: TimeInterval = 0
     var failures = 0
+    /// Dollars, and the number of answers with a known price. Missing in data saved by older versions.
+    var cost: Double?
+    var paidAnswers: Int?
 
     var average: TimeInterval? { count == 0 ? nil : total / Double(count) }
 
@@ -30,7 +33,16 @@ struct ModelSpeed: Codable, Identifiable, Equatable {
         }
         lines.append(count == 1 ? "1 answer" : "\(count) answers")
         if failures > 0 { lines.append(failures == 1 ? "1 failure" : "\(failures) failures") }
+        if let cost, let paidAnswers, paidAnswers > 0 {
+            lines.append("Cost \(Self.money(cost / Double(paidAnswers))) per answer, \(Self.money(cost)) in total")
+        }
         return lines
+    }
+
+    static func money(_ dollars: Double) -> String {
+        let english = Locale(identifier: "en_US")
+        if dollars >= 1 { return String(format: "%.2f dollars", locale: english, dollars) }
+        return String(format: dollars < 0.01 ? "%.3f cents" : "%.1f cents", locale: english, dollars * 100)
     }
 
     static func text(_ seconds: TimeInterval) -> String {
@@ -70,6 +82,14 @@ final class SpeedLog: ObservableObject {
 
     func recordFailure(for model: String) {
         models[model, default: ModelSpeed(id: model)].failures += 1
+        save()
+    }
+
+    func recordCost(_ dollars: Double, for model: String) {
+        var speed = models[model, default: ModelSpeed(id: model)]
+        speed.cost = (speed.cost ?? 0) + dollars
+        speed.paidAnswers = (speed.paidAnswers ?? 0) + 1
+        models[model] = speed
         save()
     }
 

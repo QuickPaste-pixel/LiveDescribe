@@ -41,6 +41,9 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(utterance.voice?.identifier, choice.id)
         XCTAssertEqual(utterance.rate, 0.8, accuracy: 0.001)
 
+        let french = speaker.makeUtterance("Sortie de secours. Ne pas utiliser l'ascenseur en cas d'incendie.")
+        XCTAssertEqual(french.voice?.language.prefix(2), "fr")
+
         settings.voice = "deleted.voice"
         XCTAssertEqual(speaker.makeUtterance("Hello").voice?.language, "en-US")
     }

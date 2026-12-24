@@ -38,7 +38,7 @@ final class OpenRouterTests: XCTestCase {
     }
 
     private func answer(_ text: String) -> (Int, String) {
-        (200, #"{"choices":[{"message":{"content":"\#(text)"}}]}"#)
+        (200, #"{"choices":[{"message":{"content":"\#(text)"}}],"usage":{"cost":0.0004}}"#)
     }
 
     private func assertFails(_ expected: DescribeError, model: String = "m", line: UInt = #line) async {
@@ -53,7 +53,8 @@ final class OpenRouterTests: XCTestCase {
     func testDescriptionAndRequest() async throws {
         StubServer.answers = [answer("A **door** ahead.")]
         let reply = try await router.describe(Data([1, 2]), model: "m", instructions: "Be brief.", previous: ["A wall."])
-        XCTAssertEqual(reply, .description("A door ahead."))
+        XCTAssertEqual(reply.value, .description("A door ahead."))
+        XCTAssertEqual(reply.cost, 0.0004)
 
         let body = try XCTUnwrap(StubServer.bodies.first)
         XCTAssertEqual(body["model"] as? String, "m")
@@ -70,7 +71,27 @@ final class OpenRouterTests: XCTestCase {
     func testSame() async throws {
         StubServer.answers = [answer("Same.")]
         let reply = try await router.describe(Data(), model: "m", instructions: "Be brief.", previous: ["A wall."])
-        XCTAssertEqual(reply, .same)
+        XCTAssertEqual(reply.value, .same)
+    }
+
+    func testQuestion() async throws {
+        StubServer.answers = [answer("Yes, it is open.")]
+        let reply = try await router.answer("Is it open?", about: Data([1]), model: "m")
+        XCTAssertEqual(reply.value, "Yes, it is open.")
+        let messages = try XCTUnwrap(StubServer.bodies.first?["messages"] as? [[String: Any]])
+        XCTAssertEqual(messages.first?["content"] as? String, OpenRouter.questionInstructions)
+        let parts = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
+        XCTAssertEqual(parts.first?["text"] as? String, "Is it open?")
+    }
+
+    func testSpendingAlsoChecksTheKey() async throws {
+        StubServer.answers = [(200, #"{"data":{"usage_daily":0.05,"usage_monthly":1.5}}"#), (401, "{}")]
+        let spending = try await router.spending()
+        XCTAssertEqual(spending, Spending(today: 0.05, month: 1.5))
+        do {
+            _ = try await router.spending()
+            XCTFail("A bad key must fail")
+        } catch { XCTAssertEqual(error as? DescribeError, .badKey) }
     }
 
     func testErrors() async {

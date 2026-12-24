@@ -28,6 +28,22 @@ final class SpeedLogTests: XCTestCase {
         XCTAssertEqual(log.ranked.last?.details, ["0 answers", "1 failure"])
     }
 
+    func testCost() {
+        let log = SpeedLog(defaults: defaults)
+        log.record(1, for: "a")
+        log.recordCost(0.0002, for: "a")
+        log.recordCost(0.0004, for: "a")
+        XCTAssertEqual(log.ranked.first?.details.last, "Cost 0.030 cents per answer, 0.060 cents in total")
+        XCTAssertEqual(ModelSpeed.money(0.052), "5.2 cents")
+        XCTAssertEqual(ModelSpeed.money(1.5), "1.50 dollars")
+    }
+
+    func testKeepsSpeedsSavedByVersion03() {
+        let old = #"{"a":{"id":"a","count":2,"total":3,"fastest":1,"slowest":2,"last":2,"failures":0}}"#
+        defaults.set(Data(old.utf8), forKey: "modelSpeeds")
+        XCTAssertEqual(SpeedLog(defaults: defaults).average(for: "a"), 1.5)
+    }
+
     func testSurvivesRestartAndClears() {
         SpeedLog(defaults: defaults).record(1.5, for: "a")
         let reopened = SpeedLog(defaults: defaults)
